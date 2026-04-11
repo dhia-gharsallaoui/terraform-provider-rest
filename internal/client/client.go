@@ -243,6 +243,26 @@ func (c *Client) SetLoggerContext(ctx context.Context) {
 	c.SetLogger(tflogger{ctx: ctx})
 }
 
+// dispatch executes the resty request using the given HTTP method.
+func dispatch(req *resty.Request, method, path, label string) (*resty.Response, error) {
+	switch method {
+	case "GET":
+		return req.Get(path)
+	case "POST":
+		return req.Post(path)
+	case "PUT":
+		return req.Put(path)
+	case "PATCH":
+		return req.Patch(path)
+	case "DELETE":
+		return req.Delete(path)
+	case "HEAD":
+		return req.Head(path)
+	default:
+		return nil, fmt.Errorf("unknown %s method: %s", label, method)
+	}
+}
+
 type CreateOption struct {
 	Method string
 	Query  Query
@@ -256,17 +276,7 @@ func (c *Client) Create(ctx context.Context, path string, body string, opt Creat
 	if req.Header.Get("content-type") == "" {
 		req = req.SetHeader("Content-Type", "application/json")
 	}
-
-	switch opt.Method {
-	case "POST":
-		return req.Post(path)
-	case "PUT":
-		return req.Put(path)
-	case "PATCH":
-		return req.Patch(path)
-	default:
-		return nil, fmt.Errorf("unknown create method: %s", opt.Method)
-	}
+	return dispatch(req, opt.Method, path, "create")
 }
 
 type ReadOption struct {
@@ -278,7 +288,6 @@ func (c *Client) Read(ctx context.Context, path string, opt ReadOption) (*resty.
 	req := c.R().SetContext(ctx)
 	req.SetQueryParamsFromValues(url.Values(opt.Query))
 	req.SetHeaders(opt.Header)
-
 	return req.Get(path)
 }
 
@@ -296,17 +305,7 @@ func (c *Client) Update(ctx context.Context, path string, body string, opt Updat
 	if req.Header.Get("content-type") == "" {
 		req = req.SetHeader("Content-Type", "application/json")
 	}
-
-	switch opt.Method {
-	case "PATCH":
-		return req.Patch(path)
-	case "PUT":
-		return req.Put(path)
-	case "POST":
-		return req.Post(path)
-	default:
-		return nil, fmt.Errorf("unknown update method: %s", opt.Method)
-	}
+	return dispatch(req, opt.Method, path, "update")
 }
 
 type DeleteOption struct {
@@ -325,19 +324,7 @@ func (c *Client) Delete(ctx context.Context, path string, body string, opt Delet
 			req = req.SetHeader("Content-Type", "application/json")
 		}
 	}
-
-	switch opt.Method {
-	case "POST":
-		return req.Post(path)
-	case "PATCH":
-		return req.Patch(path)
-	case "PUT":
-		return req.Put(path)
-	case "DELETE":
-		return req.Delete(path)
-	default:
-		return nil, fmt.Errorf("unknown delete method: %s", opt.Method)
-	}
+	return dispatch(req, opt.Method, path, "delete")
 }
 
 type OperationOption struct {
@@ -366,83 +353,50 @@ func (c *Client) Operation(ctx context.Context, path string, body []byte, opt Op
 			req.SetBody(string(body))
 		}
 	}
-
-	switch opt.Method {
-	case "GET":
-		return req.Get(path)
-	case "POST":
-		return req.Post(path)
-	case "PUT":
-		return req.Put(path)
-	case "PATCH":
-		return req.Patch(path)
-	case "DELETE":
-		return req.Delete(path)
-	default:
-		return nil, fmt.Errorf("unknown create method: %s", opt.Method)
-	}
+	return dispatch(req, opt.Method, path, "operation")
 }
 
-type ReadOptionDS struct {
+// ReadWithBodyOption is used by data sources and list resources that may
+// include a request body (e.g. POST-based reads).
+type ReadWithBodyOption struct {
 	// Method used for reading, which defaults to GET
 	Method string
 	Query  Query
 	Header Header
 }
 
+// ReadOptionDS is a type alias kept for backward compatibility with api_option.go.
+type ReadOptionDS = ReadWithBodyOption
+
+// ReadOptionLR is a type alias kept for backward compatibility with api_option.go.
+type ReadOptionLR = ReadWithBodyOption
+
+func (c *Client) ReadWithBody(ctx context.Context, path string, body []byte, opt ReadWithBodyOption) (*resty.Response, error) {
+	req := c.R().SetContext(ctx)
+	req.SetQueryParamsFromValues(url.Values(opt.Query))
+	req.SetHeaders(opt.Header)
+
+	// Set the body for POST requests if provided
+	if len(body) != 0 && opt.Method == "POST" {
+		req = req.SetBody(body)
+		if req.Header.Get("content-type") == "" {
+			req = req.SetHeader("Content-Type", "application/json")
+		}
+	}
+
+	method := opt.Method
+	if method == "" {
+		method = "GET"
+	}
+	return dispatch(req, method, path, "read")
+}
+
+// ReadDS delegates to ReadWithBody. Kept for call-site compatibility.
 func (c *Client) ReadDS(ctx context.Context, path string, body []byte, opt ReadOptionDS) (*resty.Response, error) {
-	req := c.R().SetContext(ctx)
-	req.SetQueryParamsFromValues(url.Values(opt.Query))
-	req.SetHeaders(opt.Header)
-
-	// Set the body for POST requests if provided
-	if len(body) != 0 && opt.Method == "POST" {
-		req = req.SetBody(body)
-		if req.Header.Get("content-type") == "" {
-			req = req.SetHeader("Content-Type", "application/json")
-		}
-	}
-
-	switch opt.Method {
-	case "", "GET":
-		return req.Get(path)
-	case "POST":
-		return req.Post(path)
-	case "HEAD":
-		return req.Head(path)
-	default:
-		return nil, fmt.Errorf("unknown read (ds) method: %s", opt.Method)
-	}
+	return c.ReadWithBody(ctx, path, body, opt)
 }
 
-type ReadOptionLR struct {
-	// Method used for reading, which defaults to GET
-	Method string
-	Query  Query
-	Header Header
-}
-
+// ReadLR delegates to ReadWithBody. Kept for call-site compatibility.
 func (c *Client) ReadLR(ctx context.Context, path string, body []byte, opt ReadOptionLR) (*resty.Response, error) {
-	req := c.R().SetContext(ctx)
-	req.SetQueryParamsFromValues(url.Values(opt.Query))
-	req.SetHeaders(opt.Header)
-
-	// Set the body for POST requests if provided
-	if len(body) != 0 && opt.Method == "POST" {
-		req = req.SetBody(body)
-		if req.Header.Get("content-type") == "" {
-			req = req.SetHeader("Content-Type", "application/json")
-		}
-	}
-
-	switch opt.Method {
-	case "", "GET":
-		return req.Get(path)
-	case "POST":
-		return req.Post(path)
-	case "HEAD":
-		return req.Head(path)
-	default:
-		return nil, fmt.Errorf("unknown read (lr) method: %s", opt.Method)
-	}
+	return c.ReadWithBody(ctx, path, body, opt)
 }
