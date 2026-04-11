@@ -93,7 +93,7 @@ func (r *Resource) UpgradeState(context.Context) map[int64]resource.StateUpgrade
 					return
 				}
 
-				upgradedStateData := resourceData{
+				upgradedStateData := migrate.ResourceDataV2{
 					ID:                  pd.ID,
 					Path:                pd.Path,
 					CreateSelector:      pd.CreateSelector,
@@ -119,6 +119,67 @@ func (r *Resource) UpgradeState(context.Context) map[int64]resource.StateUpgrade
 					ForceNewAttrs:       pd.ForceNewAttrs,
 					OutputAttrs:         pd.OutputAttrs,
 					Output:              pd.Output,
+				}
+
+				resp.Diagnostics.Append(resp.State.Set(ctx, upgradedStateData)...)
+			},
+		},
+		2: {
+			PriorSchema: &migrate.ResourceSchemaV2,
+			StateUpgrader: func(ctx context.Context, req resource.UpgradeStateRequest, resp *resource.UpgradeStateResponse) {
+				var pd migrate.ResourceDataV2
+
+				resp.Diagnostics.Append(req.State.Get(ctx, &pd)...)
+
+				if resp.Diagnostics.HasError() {
+					return
+				}
+
+				upgradedStateData := resourceData{
+					ID:                   pd.ID,
+					Path:                 pd.Path,
+					CreateSelector:       pd.CreateSelector,
+					ReadSelector:         pd.ReadSelector,
+					ReadResponseTemplate: pd.ReadResponseTemplate,
+					ReadPath:             pd.ReadPath,
+					UpdatePath:           pd.UpdatePath,
+					DeletePath:           pd.DeletePath,
+					CreateMethod:         pd.CreateMethod,
+					UpdateMethod:         pd.UpdateMethod,
+					DeleteMethod:         pd.DeleteMethod,
+					PrecheckCreate:       pd.PrecheckCreate,
+					PrecheckUpdate:       pd.PrecheckUpdate,
+					PrecheckDelete:       pd.PrecheckDelete,
+					Body:                 pd.Body,
+					EphemeralBody:        pd.EphemeralBody,
+					DeleteBody:           pd.DeleteBody,
+					DeleteBodyRaw:        pd.DeleteBodyRaw,
+					UpdateBodyPatches:    pd.UpdateBodyPatches,
+					PollCreate:           pd.PollCreate,
+					PollUpdate:           pd.PollUpdate,
+					PollDelete:           pd.PollDelete,
+					PostCreateRead:       pd.PostCreateRead,
+					WriteOnlyAttributes:  pd.WriteOnlyAttributes,
+					MergePatchDisabled:   pd.MergePatchDisabled,
+					Query:                pd.Query,
+					CreateQuery:          pd.CreateQuery,
+					ReadQuery:            pd.ReadQuery,
+					UpdateQuery:          pd.UpdateQuery,
+					DeleteQuery:          pd.DeleteQuery,
+					Header:               pd.Header,
+					EphemeralHeader:      pd.EphemeralHeader,
+					CreateHeader:         pd.CreateHeader,
+					ReadHeader:           pd.ReadHeader,
+					UpdateHeader:         pd.UpdateHeader,
+					DeleteHeader:         pd.DeleteHeader,
+					AuthRef:              pd.AuthRef,
+					CheckExistance:       pd.CheckExistance,
+					CheckExistence:       pd.CheckExistance,
+					ForceNewAttrs:        pd.ForceNewAttrs,
+					OutputAttrs:          pd.OutputAttrs,
+					UseSensitiveOutput:   pd.UseSensitiveOutput,
+					Output:               pd.Output,
+					SensitiveOutput:      pd.SensitiveOutput,
 				}
 
 				resp.Diagnostics.Append(resp.State.Set(ctx, upgradedStateData)...)

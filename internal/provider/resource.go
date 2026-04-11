@@ -102,6 +102,7 @@ type resourceData struct {
 	AuthRef types.String `tfsdk:"auth_ref"`
 
 	CheckExistance types.Bool `tfsdk:"check_existance"`
+	CheckExistence types.Bool `tfsdk:"check_existence"`
 	ForceNewAttrs  types.Set  `tfsdk:"force_new_attrs"`
 	OutputAttrs    types.Set  `tfsdk:"output_attrs"`
 
@@ -328,7 +329,7 @@ func (r *Resource) Schema(ctx context.Context, req resource.SchemaRequest, resp 
 	resp.Schema = schema.Schema{
 		Description:         "`rest_resource` manages a rest resource.",
 		MarkdownDescription: "`rest_resource` manages a rest resource.",
-		Version:             2,
+		Version:             3,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description:         "The ID of the Resource.",
@@ -606,9 +607,15 @@ func (r *Resource) Schema(ctx context.Context, req resource.SchemaRequest, resp 
 				MarkdownDescription: "Reference to a `named_auth` entry in the provider configuration. When set, this resource uses the named entry's independent HTTP client (with its own auth transport) instead of the provider's default client.",
 				Optional:            true,
 			},
+			"check_existence": schema.BoolAttribute{
+				Description:         "Whether to check if the resource already exists before creating. Defaults to `false`.",
+				MarkdownDescription: "Whether to check if the resource already exists before creating. Defaults to `false`.",
+				Optional:            true,
+			},
 			"check_existance": schema.BoolAttribute{
-				Description:         "Whether to check resource already existed? Defaults to `false`.",
-				MarkdownDescription: "Whether to check resource already existed? Defaults to `false`.",
+				Description:         "Deprecated: Use check_existence instead.",
+				MarkdownDescription: "Deprecated: Use `check_existence` instead.",
+				DeprecationMessage:  "Use check_existence instead. This attribute will be removed in a future version.",
 				Optional:            true,
 			},
 			"force_new_attrs": schema.SetAttribute{
@@ -863,7 +870,7 @@ func (r Resource) Create(ctx context.Context, req resource.CreateRequest, resp *
 		return
 	}
 
-	if plan.CheckExistance.ValueBool() {
+	if plan.CheckExistence.ValueBool() || plan.CheckExistance.ValueBool() {
 		// For POST-based resources the create path is typically a collection
 		// endpoint (e.g. /variables) that always returns 200. Use read_path
 		// (the specific resource URL) for the existence check when available
@@ -882,7 +889,7 @@ func (r Resource) Create(ctx context.Context, req resource.CreateRequest, resp *
 		response, err := c.Read(ctx, checkPath, *opt)
 		if err != nil {
 			resp.Diagnostics.AddError(
-				"Existance check failed",
+				"Existence check failed",
 				err.Error(),
 			)
 			return
